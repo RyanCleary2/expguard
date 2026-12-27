@@ -1,6 +1,7 @@
 import { getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { Firestore, getFirestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 // Expo managed runtime: use web SDK auth on all platforms to avoid native registration issues
 
 // TODO: Replace these with your Firebase project's settings
@@ -66,3 +67,10 @@ if (__DEV__) {
 }
 
 export const db = firestoreInstance;
+
+// AI features run as Cloud Functions so the Gemini key never ships in the app bundle.
+export const functions = getFunctions(app);
+const emulatorHost = process.env.EXPO_PUBLIC_FUNCTIONS_EMULATOR_HOST;
+if (__DEV__ && emulatorHost) {
+  connectFunctionsEmulator(functions, emulatorHost, 5001);
+}

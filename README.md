@@ -1,50 +1,54 @@
-# Welcome to your Expo app 👋
+# ExpGuard
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native (Expo) app that tracks pantry items and their expiration dates, so food gets used before it goes bad.
 
-## Get started
+- **Track items:** scan a barcode (UPCitemdb / Open Food Facts lookup) or enter items manually, with expiration dates and storage location.
+- **See what's expiring:** the home screen highlights items expiring today and within 7 days.
+- **AI recipes:** pick pantry items and Google Gemini suggests recipe ideas, then a full recipe. Missing ingredients can be added to the shopping list.
+- **Analytics:** spending by category and items that expired before they were used.
 
-1. Install dependencies
+## Architecture
 
-   ```bash
-   npm install
-   ```
+| Part | Tech |
+|---|---|
+| App | Expo / React Native, TypeScript, Expo Router |
+| Auth & data | Firebase Authentication, Cloud Firestore (`users/{uid}/items`, `shopping`, `recipes`) |
+| AI | Cloud Functions (`functions/`) calling Gemini 2.5 Flash |
 
-2. Start the app
+The app never talks to Gemini directly. It calls two callable Cloud Functions, `recipeIdeas` and `recipeDetails`, which:
 
-   ```bash
-   npx expo start
-   ```
+1. require a signed-in user and validate input with zod,
+2. enforce a per-user limit of 50 AI calls per day (`aiUsage` collection),
+3. request **structured JSON output** from Gemini and validate it, retrying once if the response is malformed,
+4. log every call to the `aiCalls` collection with latency, attempts, and token usage.
 
-In the output, you'll find options to open the app in a
+The Gemini API key is stored in Firebase Secret Manager, so it isn't bundled into the app.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Getting started
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env   # then fill in the Firebase values
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Cloud Functions
 
-## Learn more
+Requires the [Firebase CLI](https://firebase.google.com/docs/cli) and the Blaze (pay-as-you-go) plan.
 
-To learn more about developing your project with Expo, look at the following resources:
+```bash
+cd functions
+npm install
+npm test                                       # unit tests, no API key needed
+firebase functions:secrets:set GEMINI_API_KEY  # paste your key from Google AI Studio
+npm run deploy
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+To run functions locally, put `GEMINI_API_KEY=...` in `functions/.secret.local` (git-ignored), run `npm run serve`, and set `EXPO_PUBLIC_FUNCTIONS_EMULATOR_HOST` in `.env`.
 
-## Join the community
+## Checks
 
-Join our community of developers creating universal apps.
+CI (GitHub Actions) runs on every push and pull request:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- app: `npx tsc --noEmit` and `npm run lint`
+- functions: type check and `npm test`
